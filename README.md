@@ -6,7 +6,7 @@ The frontend uses Angular 22, TypeScript 6, RxJS, and SCSS. Firebase Hosting ser
 
 ## Getting started
 
-Use Node **22.22.3**, as specified in `.nvmrc`. Local development and GitHub builds share this version, which meets [Angular 22's compatibility requirements](https://angular.dev/reference/versions).
+Use Node **22.24.0**, as specified in `.nvmrc`. Local development and GitHub builds share this version, which meets [Angular 22's compatibility requirements](https://angular.dev/reference/versions).
 
 Run these commands from the repository root:
 
@@ -17,7 +17,7 @@ yarn install --frozen-lockfile
 yarn start
 ```
 
-Open [localhost:4200](http://localhost:4200/). If you do not use nvm, install Node 22.22.3 through your preferred version manager.
+Open [localhost:4200](http://localhost:4200/). If you do not use nvm, install Node 22.24.0 through your preferred version manager.
 
 `yarn start` runs the frontend only. It has no `/api/contact` handler or API proxy, so sending a valid contact enquiry here returns `Cannot POST /api/contact`. Use the Firebase emulators below to test delivery.
 
@@ -31,11 +31,15 @@ Open [localhost:4200](http://localhost:4200/). If you do not use nvm, install No
 | `yarn test` | Run the Vitest tests; watch mode is enabled in interactive terminals. |
 | `yarn test --watch=false` | Run tests once with jsdom; no Chrome installation is needed. |
 | `yarn test --watch=false --coverage` | Run tests once and generate a V8 coverage report. |
+| `npm test --prefix functions` | Test request validation, throttling and mocked delivery without a Firebase project or API key. |
+| `yarn firebase --version` | Check the Firebase CLI version pinned in `package.json`. |
 | `yarn deploy` | Deploy Firebase Hosting only. |
 
 The `@angular/build` builders handle builds, development serving, and tests. Production files are written to `dist/personal-portfolio/browser`, which matches the Hosting configuration. Tests run in Node.js with jsdom and mock contact delivery rather than sending real emails.
 
 The frontend uses Yarn and `yarn.lock`. The separate `functions/` package has its own `package-lock.json`; install its dependencies with `npm ci --prefix functions`. Avoid generating an npm lockfile at the repository root.
+
+Run `yarn audit` and `npm audit --prefix functions` to check the two lockfiles. [Dependabot](.github/dependabot.yml) checks both directories and GitHub Actions weekly. The Functions package temporarily overrides `@firebase/database-types` under Firebase Admin to keep `@firebase/util` compatible with Node 22. Revisit the override on the next Firebase update using `npm ci --prefix functions --engine-strict`.
 
 ## Pages and content
 
@@ -72,13 +76,15 @@ The application uses `outputMode: static`; Firebase Hosting serves the generated
 
 The `postbuild` script in [`scripts/prepare-static-hosting.mjs`](scripts/prepare-static-hosting.mjs) copies the prerendered `/404` page to `404.html`. Hosting serves it with HTTP 404 for unknown URLs. The Hosting configuration removes trailing slashes to match canonical URLs and keeps the `/api/contact` function rewrite.
 
+The same script hashes each page's inline scripts after prerendering, including Angular's event replay and style-loading scripts. The page allows same-origin scripts and these exact inline scripts. Firebase Hosting adds the framing, resource, referrer and MIME-type policies in [`firebase.json`](firebase.json). Use `yarn build` before deploying so the hashes and static 404 page match the current build.
+
 Contact drafts are restored after the first browser render, keeping the initial HTML consistent during hydration. Browser-only setup should use `afterNextRender` rather than reading browser storage during construction.
 
 To preview the static output without running the email function:
 
 ```bash
 yarn build
-npx firebase-tools emulators:start --only hosting
+yarn firebase emulators:start --only hosting
 ```
 
 Open the printed Hosting URL. `yarn watch` rebuilds page HTML, but does not run `postbuild`; use `yarn build` to refresh `404.html` before deployment.
@@ -87,7 +93,7 @@ Open the printed Hosting URL. `yarn watch` rebuilds page HTML, but does not run 
 
 The form requires name, email, and message. It uses [Angular Signal Forms](https://angular.dev/guide/forms/signals/overview), with a shared signal model and validation schema in [`contact.component.ts`](src/app/pages/contact/contact.component.ts). Signal Forms manages field bindings, touched state, validation, and pending submissions, including preventing concurrent requests.
 
-The form supplies the subject automatically and saves drafts in per-tab session storage when available. Drafts are restored after the first browser render and saved as the model changes. Failed submissions retain the draft, allow retrying the same input, and offer direct email as a fallback. Successful delivery clears the fields, validation state, and stored draft.
+The form saves drafts in per-tab session storage when available. Drafts are restored after the first browser render and saved as the model changes. Failed and throttled submissions retain the draft and offer a direct email link. Confirmed delivery clears the form and stored draft.
 
 Delivery follows this path:
 
@@ -97,9 +103,26 @@ Contact form → POST /api/contact → sendContactEmail → Resend → inbox
 
 [`firebase.json`](firebase.json) rewrites `/api/contact` to `sendContactEmail` in `asia-southeast2`. Page URLs serve their prerendered HTML; unknown URLs receive the static 404 page.
 
-The backend is in [`functions/index.js`](functions/index.js). Its recipient and sender are configured by `CONTACT_TO_EMAIL` and `CONTACT_FROM_EMAIL`; the current sender is `Portfolio Contact <onboarding@resend.dev>`.
+[`functions/index.js`](functions/index.js) configures the runtime. [`functions/contact.js`](functions/contact.js) fixes the subject, sender and recipient on the server. The current sender is `Portfolio Contact <onboarding@resend.dev>`. The client still includes a subject for older deployed functions.
 
 Resend's test sender can send only to the email associated with the Resend account. To send to a different recipient, verify a sending domain and update `CONTACT_FROM_EMAIL`. See [Resend's test-domain restrictions](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
+
+### Contact abuse controls
+
+The function accepts JSON POST requests up to 12 KiB. Before trimming it checks the name, email and message against limits of 120, 254 and 1,500 characters. A hidden website field catches simple form-filling bots. The function escapes email HTML and omits provider response bodies from logs.
+
+[`functions/rate-limit.js`](functions/rate-limit.js) reserves an attempt before calling Resend. Failed provider calls count towards these rolling limits. Invalid submissions do not.
+
+| Scope | Maximum attempts |
+| --- | --- |
+| Per client address reported by the HTTP framework | 3 per 15 minutes |
+| Across clients | 10 per hour and 30 per 24 hours |
+
+The default store is in memory. The function requests a maximum of one instance. Restarts clear counters and overlapping instances can have separate counters. Clients behind the same proxy may share a limit. These controls reduce unwanted email but cannot guarantee a billing cap.
+
+**Optional shared limits.** Only enable this mode with a private default Firestore database in the same Firebase project. Deny client reads and writes to `portfolioPrivate/contactLimits` and grant the function identity the required read and write access. Set `CONTACT_RATE_LIMIT_STORE=firestore` in the corresponding ignored `functions/.env.<project-id>` file and redeploy Functions. Leave it unset or set it to `memory` to run without a database.
+
+The [Firestore transaction](https://firebase.google.com/docs/firestore/manage-data/transactions) keeps one document containing at most 30 timestamps and keyed address hashes. The next accepted reservation removes expired entries. The HMAC uses the Resend secret, so rotating it changes the address hashes. Quota checks can incur Firestore charges. A store error returns HTTP 503 and blocks delivery. Use `CONTACT_RATE_LIMIT_STORE=memory` in `functions/.env.local` when running the Functions emulator without a Firestore emulator.
 
 ### Test the contact form locally
 
@@ -121,7 +144,7 @@ Build the frontend and run both emulators from the repository root:
 
 ```bash
 yarn build
-npx firebase-tools emulators:start --only hosting,functions
+yarn firebase emulators:start --only hosting,functions
 ```
 
 Open the **Hosting emulator URL** printed in the terminal, then navigate to `/contact`. This serves the compiled frontend with the `/api/contact` rewrite. The Angular server at port 4200 remains frontend-only. See [Firebase Hosting emulator documentation](https://firebase.google.com/docs/emulator-suite/use_hosting).
@@ -139,16 +162,16 @@ The emulator still calls the real Resend API, so a successful enquiry sends an e
 Sign in and confirm the intended project:
 
 ```bash
-npx firebase-tools login
-npx firebase-tools projects:list
+yarn firebase login
+yarn firebase projects:list
 ```
 
-Use `npx firebase-tools use --add` if you need to configure another project alias. Deploying Cloud Functions requires the Firebase project's [Blaze pricing plan](https://firebase.google.com/docs/functions/get-started).
+Use `yarn firebase use --add` if you need to configure another project alias. Deploying Cloud Functions requires the Firebase project's [Blaze pricing plan](https://firebase.google.com/docs/functions/get-started).
 
 Set the production email secret interactively:
 
 ```bash
-npx firebase-tools functions:secrets:set RESEND_API_KEY
+yarn firebase functions:secrets:set RESEND_API_KEY
 ```
 
 The function already declares access to this secret. Redeploy Functions after setting or rotating it so the new value takes effect. Local `.secret.local` values are not a substitute for the production secret. See [Firebase secret management](https://firebase.google.com/docs/functions/config-env#store_and_access_sensitive_configuration_information).
@@ -160,7 +183,7 @@ For the first deployment, or changes to both frontend and backend:
 ```bash
 npm ci --prefix functions
 yarn build
-npx firebase-tools deploy --only functions,hosting
+yarn firebase deploy --only functions,hosting
 ```
 
 For frontend-only changes after the backend is deployed:
@@ -173,26 +196,28 @@ yarn deploy
 For backend-only changes:
 
 ```bash
-npx firebase-tools deploy --only functions
+yarn firebase deploy --only functions
 ```
 
 `yarn deploy` runs a Hosting-only deployment and does not build the frontend or deploy the email function.
 
 ### GitHub deployments
 
-The workflows in [`.github/workflows/`](.github/workflows/):
+The [shared build](.github/workflows/firebase-hosting-build.yml) runs frontend and backend tests, builds the site and uploads only the static files. It receives no deployment secrets. Separate jobs deploy the artifact using pinned actions and the same Firebase CLI version as local deployment.
 
-- Run tests, build, and deploy live Hosting on pushes to `master`.
-- Run tests, build, and create Hosting previews for pull requests from the same repository.
+- Pushes to `master` deploy live Hosting.
+- Pull requests run the build. Same-repository pull requests can deploy previews using the base commit's Hosting configuration and a dedicated preview credential. Forks and Dependabot skip preview deployment. Missing preview credentials also skip deployment.
 
 Configure these repository settings:
 
 | Setting | Type | Value |
 | --- | --- | --- |
-| `FIREBASE_PROJECT_ID` | Actions variable | The target Firebase project ID. |
-| `FIREBASE_SERVICE_ACCOUNT` | Actions secret | A service-account JSON credential authorised to deploy Hosting. |
+| `FIREBASE_PROJECT_ID` | Actions variable or secret | The target Firebase project ID. The variable takes precedence. |
+| `FIREBASE_SERVICE_ACCOUNT` | Actions secret | Service-account JSON for the live Hosting deployment. |
+| `FIREBASE_PREVIEW_SERVICE_ACCOUNT` | Actions secret | Separate, least-privilege Hosting credential for previews. The workflow never falls back to the live credential. |
+| `FIREBASE_PREVIEW_PROJECT_ID` | Optional Actions variable | Separate preview project if configured. Defaults to the primary project. |
 
-These workflows deploy **Hosting only**. Deploy Functions separately; PR previews do not create an isolated email backend. Keep the workflow project ID consistent with your intended local deployment project.
+These workflows deploy **Hosting only**. Deploy Functions separately. PR previews can reach the configured email backend. Restrict who can modify workflows and use protected GitHub environments for production credentials where available.
 
 ## Troubleshooting
 
@@ -200,6 +225,8 @@ These workflows deploy **Hosting only**. Deploy Functions separately; PR preview
 | --- | --- |
 | `Cannot POST /api/contact` on localhost | Open the Hosting emulator URL with both Hosting and Functions running. `yarn start` alone has no backend route. |
 | Contact submission returns `502` | Inspect Functions logs and Resend for an invalid/missing key or sender/recipient restrictions. |
+| Contact submission returns `429` | Wait for the `Retry-After` interval or use the direct email link. |
+| Contact submission returns `503` | Check the optional limit store, Resend availability and secret configuration. |
 | Frontend is live but contact delivery fails | Confirm `sendContactEmail` is deployed in `asia-southeast2` and has `RESEND_API_KEY`. Hosting deployment alone is insufficient. |
-| Firebase reports an unauthorised or missing project | Check `.firebaserc`, run `npx firebase-tools projects:list`, and use `npx firebase-tools login --reauth` if needed. |
+| Firebase reports an unauthorised or missing project | Check `.firebaserc`, run `yarn firebase projects:list`, and use `yarn firebase login --reauth` if needed. |
 | Changes are missing in the Hosting emulator | Rebuild with `yarn build` or `yarn watch`, then refresh the page. |
