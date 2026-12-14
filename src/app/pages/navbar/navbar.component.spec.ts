@@ -24,6 +24,8 @@ describe('Navigation updates', () => {
     await fixture.whenStable();
     toggle = fixture.nativeElement.querySelector('.navbar__button');
     links = fixture.nativeElement.querySelector('.navbar__links');
+    // jsdom's desktop viewport hides the mobile toggle, so make it focusable for these menu tests.
+    toggle.style.display = 'grid';
   });
 
   it('opens the menu and closes it with Escape, returning focus to the toggle', async () => {
@@ -32,8 +34,10 @@ describe('Navigation updates', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(links.classList.contains('navbar__links--open')).toBe(true);
 
-    (links.querySelector('a') as HTMLAnchorElement).focus();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const firstLink = links.querySelector('a')!;
+    firstLink.focus();
+    expect(document.activeElement).toBe(firstLink);
+    firstLink.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await fixture.whenStable();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(links.classList.contains('navbar__links--open')).toBe(false);
