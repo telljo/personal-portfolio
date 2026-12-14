@@ -22,7 +22,7 @@ body {
 
 body { scrollbar-color: var(--color-outline) var(--color-background); }
 :where(a, button, input, textarea, summary):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
-h1, h2, h3, h4 { font-family: 'Space Grotesk', 'Source Sans 3', sans-serif; font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
+h1, h2, h3, h4 { font-family: fn.text-style('page-heading', 'family'); font-weight: 500; letter-spacing: -0.025em; text-wrap: balance; }
 p { text-wrap: pretty; }
 html { scroll-padding-top: calc(var(--nav-height) + 2rem); }
 

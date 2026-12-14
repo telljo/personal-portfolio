@@ -12,6 +12,7 @@ import {
   SITE_ALTERNATE_NAME,
   SITE_NAME,
   SITE_URL,
+  SOCIAL_PREVIEWS,
   type ResolvedSeoData,
   type SeoData
 } from './seo';
@@ -74,6 +75,9 @@ export class AppComponent {
     const canonicalUrl = new URL(seoData.canonicalPath, `${SITE_URL}/`).toString();
     // NavigationEnd is emitted before the router updates document.title.
     const pageTitle = this.titleStrategy.buildTitle(this.router.routerState.snapshot) ?? this.document.title;
+    const preview = SOCIAL_PREVIEWS[seoData.canonicalPath] ?? SOCIAL_PREVIEWS['/'];
+    const image = `${SITE_URL}/social/${preview.file}`;
+    const imageAlt = `${preview.heading}. ${preview.summary} Josh Tell in the mountains.`;
 
     this.meta.updateTag({ name: 'description', content: seoData.description });
     this.meta.updateTag({
@@ -85,8 +89,15 @@ export class AppComponent {
     this.meta.updateTag({ property: 'og:title', content: pageTitle });
     this.meta.updateTag({ property: 'og:description', content: seoData.description });
     this.meta.updateTag({ property: 'og:url', content: canonicalUrl });
+    this.meta.updateTag({ property: 'og:image', content: image });
+    this.meta.updateTag({ property: 'og:image:type', content: 'image/jpeg' });
+    this.meta.updateTag({ property: 'og:image:width', content: '1200' });
+    this.meta.updateTag({ property: 'og:image:height', content: '630' });
+    this.meta.updateTag({ property: 'og:image:alt', content: imageAlt });
     this.meta.updateTag({ name: 'twitter:title', content: pageTitle });
     this.meta.updateTag({ name: 'twitter:description', content: seoData.description });
+    this.meta.updateTag({ name: 'twitter:image', content: image });
+    this.meta.updateTag({ name: 'twitter:image:alt', content: imageAlt });
 
     let canonicalLink = this.document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
 
