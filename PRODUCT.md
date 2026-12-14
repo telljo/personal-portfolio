@@ -24,7 +24,7 @@ Scalable engineering, product thinking, and thoughtful interfaces remain accurat
 
 Visitors can explore career experience and personal projects, follow project and professional profile links, and contact Josh through the contact page.
 
-The existing web application uses Angular, TypeScript, and SCSS, with Firebase Hosting and a Firebase Function for contact messages. The repository uses Yarn and Node 22.14.0; `yarn start` serves the application at `http://localhost:4200/`. See `README.md` for build and deployment instructions.
+The existing web application uses Angular, TypeScript, and SCSS, with Firebase Hosting and a Firebase Function for contact messages. The repository uses Yarn and the Node version pinned in `.nvmrc`. Run `yarn start` to serve the application at `http://localhost:4200/`. See `README.md` for build and deployment instructions.
 
 ## Capabilities and Constraints
 

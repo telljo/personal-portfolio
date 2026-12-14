@@ -2,11 +2,11 @@
 
 Source for [joshtell.dev](https://joshtell.dev), showcasing client work, engineering experience, and personal projects.
 
-The frontend uses Angular 22, TypeScript 6, RxJS, and SCSS. Firebase Hosting serves the site; a Node.js 22 Firebase Function sends contact enquiries through Resend.
+The frontend uses Angular 22, TypeScript 6, RxJS, and SCSS. Firebase Hosting serves the site. A Node.js 24 Firebase Function sends contact enquiries through Resend.
 
 ## Getting started
 
-Use Node **22.24.0**, as specified in `.nvmrc`. Local development and GitHub builds share this version, which meets [Angular 22's compatibility requirements](https://angular.dev/reference/versions).
+Use Node **24.24.0**, as specified in [`.nvmrc`](.nvmrc). Local development and GitHub builds share this version, which meets [Angular 22's compatibility requirements](https://angular.dev/reference/versions).
 
 Run these commands from the repository root:
 
@@ -17,7 +17,7 @@ yarn install --frozen-lockfile
 yarn start
 ```
 
-Open [localhost:4200](http://localhost:4200/). If you do not use nvm, install Node 22.24.0 through your preferred version manager.
+Open [localhost:4200](http://localhost:4200/). If you do not use nvm, install the version in `.nvmrc` through your preferred version manager.
 
 `yarn start` runs the frontend only. It has no `/api/contact` handler or API proxy, so sending a valid contact enquiry here returns `Cannot POST /api/contact`. Use the Firebase emulators below to test delivery.
 
@@ -41,7 +41,7 @@ The frontend uses Yarn and `yarn.lock`. The separate `functions/` package has it
 
 Run `yarn audit` and `npm audit --prefix functions` to check the two lockfiles. [Dependabot](.github/dependabot.yml) checks both directories and GitHub Actions weekly. Angular, Vitest and Firebase each have a dedicated group. Dependabot batches other routine patches separately for the frontend, Functions and GitHub Actions. Upgrade `@types/node` manually when changing the Node major version in `.nvmrc`.
 
-The Functions package temporarily overrides `@firebase/database-types` under Firebase Admin to keep `@firebase/util` compatible with Node 22. Revisit the override on the next Firebase update using `npm ci --prefix functions --engine-strict`.
+When upgrading Node, update the runtime in [`functions/package.json`](functions/package.json) and verify it with `npm ci --prefix functions --engine-strict`. Redeploy Functions separately to apply the new runtime.
 
 ## Pages and content
 
