@@ -21,6 +21,19 @@ jobs:
       - run: npm test --prefix functions
       - run: yarn test --watch=false
       - run: yarn build
+      - run: yarn playwright install --with-deps chromium --no-shell
+      - run: yarn test:e2e
+      - name: Audit prerendered pages
+        if: github.event_name == 'pull_request'
+        run: yarn test:lighthouse
+      - name: Save Lighthouse reports
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('.lighthouseci/*.html') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci/*.html
+          include-hidden-files: true
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: portfolio-static

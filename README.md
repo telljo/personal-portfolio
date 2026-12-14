@@ -32,10 +32,30 @@ Open [localhost:4200](http://localhost:4200/). If you do not use nvm, install th
 | `yarn test --watch=false` | Run tests once with jsdom; no Chrome installation is needed. |
 | `yarn test --watch=false --coverage` | Run tests once and generate a V8 coverage report. |
 | `npm test --prefix functions` | Test request validation, throttling and mocked delivery without a Firebase project or API key. |
+| `yarn test:e2e` | Run Playwright against the production build in desktop and mobile Chromium. |
+| `yarn test:lighthouse` | Audit all four public pages and save local reports in `.lighthouseci/`. |
+| `yarn social:generate` | Regenerate the four 1200 × 630 social images in `public/social/`. |
 | `yarn firebase --version` | Check the Firebase CLI version pinned in `package.json`. |
 | `yarn deploy` | Deploy Firebase Hosting only. |
 
-The `@angular/build` builders handle builds, development serving, and tests. Production files are written to `dist/personal-portfolio/browser`, which matches the Hosting configuration. Tests run in Node.js with jsdom and mock contact delivery rather than sending real emails.
+The `@angular/build` builders handle builds, development serving, and unit tests. Production files are written to `dist/personal-portfolio/browser`, which matches the Hosting configuration. Frontend unit tests run in Node.js with jsdom.
+
+### Browser checks
+
+Install Chromium once and again after updating Playwright. Run the checks in sequence after building the site.
+
+```bash
+yarn playwright install chromium --no-shell
+yarn build
+yarn test:e2e
+yarn test:lighthouse
+```
+
+Both suites start a local static server on `127.0.0.1:4173`. Playwright intercepts contact submissions and tests validation, rate limiting, draft recovery and successful delivery without sending email. It also checks keyboard navigation, the 404 page and the HTML available to social crawlers.
+
+Lighthouse CI takes the median of three mobile runs per page on pull requests. Accessibility and SEO scores below 95 fail the check. Performance below 90 and best practices below 95 produce warnings. GitHub keeps the HTML reports in the `lighthouse-reports` artifact for seven days.
+
+### Dependency maintenance
 
 The frontend uses Yarn and `yarn.lock`. The separate `functions/` package has its own `package-lock.json`; install its dependencies with `npm ci --prefix functions`. Avoid generating an npm lockfile at the repository root.
 
@@ -75,6 +95,10 @@ Key files:
 The four primary pages load with the application so the first header click does not wait for a route JavaScript download. The 404 page remains lazy-loaded.
 
 The application uses `outputMode: static`; Firebase Hosting serves the generated files without a Node.js rendering server. The email function remains a separate backend.
+
+Angular bundles Space Grotesk and Source Sans 3 from Fontsource and copies their licences to `fonts/`. The postbuild script derives the portrait preload from the home page's high-priority image, keeping its responsive sizes in sync with the markup.
+
+Open Graph and Twitter image tags use the page-specific previews in [`src/app/seo.ts`](src/app/seo.ts). After changing the preview text, logo, portrait or layout, run `yarn social:generate` and commit the updated JPEGs before rebuilding.
 
 The `postbuild` script in [`scripts/prepare-static-hosting.mjs`](scripts/prepare-static-hosting.mjs) copies the prerendered `/404` page to `404.html`. Hosting serves it with HTTP 404 for unknown URLs. The Hosting configuration removes trailing slashes to match canonical URLs and keeps the `/api/contact` function rewrite.
 
@@ -205,7 +229,7 @@ yarn firebase deploy --only functions
 
 ### GitHub deployments
 
-The [shared build](.github/workflows/firebase-hosting-build.yml) runs frontend and backend tests, builds the site and uploads only the static files. It receives no deployment secrets. Separate jobs deploy the artifact using pinned actions and the same Firebase CLI version as local deployment.
+The [shared build](.github/workflows/firebase-hosting-build.yml) runs frontend and backend tests, builds the site and runs Playwright before uploading the static files. Pull requests also run Lighthouse CI. The build receives no deployment secrets. Separate jobs deploy only the static artifact using pinned actions and the same Firebase CLI version as local deployment.
 
 - Keep pull requests up to date with `master` and wait for the required GitHub Actions check `build / verify` to pass before merging. Updates to `master` deploy live Hosting.
 - Pull requests run the build. Same-repository pull requests can deploy previews using the base commit's Hosting configuration and a dedicated preview credential. Forks and Dependabot skip preview deployment. Missing preview credentials also skip deployment.
