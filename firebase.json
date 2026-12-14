@@ -1,7 +1,17 @@
 {
   "functions": {
     "source": "functions",
-    "codebase": "portfolio"
+    "codebase": "portfolio",
+    "ignore": [
+      "node_modules",
+      ".git",
+      "test",
+      ".env*",
+      ".secret*",
+      "**/*firebase-adminsdk*.json",
+      "**/*service-account*.json",
+      "**/*serviceAccount*.json"
+    ]
   },
   "hosting": {
     "public": "dist/personal-portfolio/browser",
@@ -12,6 +22,23 @@
       "**/node_modules/**"
     ],
     "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "Content-Security-Policy",
+            "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'; frame-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:"
+          }
+        ]
+      },
       {
         "source": "/favicon.ico",
         "headers": [

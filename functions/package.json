@@ -6,10 +6,17 @@
   },
   "main": "index.js",
   "scripts": {
-    "serve": "firebase emulators:start --only functions",
-    "deploy": "firebase deploy --only functions"
+    "serve": "yarn --cwd .. firebase emulators:start --only functions",
+    "deploy": "yarn --cwd .. firebase deploy --only functions",
+    "test": "node --test"
   },
   "dependencies": {
-    "firebase-functions": "^7.2.5"
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
+  },
+  "overrides": {
+    "firebase-admin": {
+      "@firebase/database-types": "1.0.22"
+    }
   }
 }

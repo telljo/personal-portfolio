@@ -10,6 +10,14 @@
 /node_modules
 /functions/node_modules
 /functions/.secret.local
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+firebase-debug*.log
+firestore-debug*.log
 npm-debug.log
 yarn-error.log
 

@@ -1,4 +1,4 @@
-import { afterNextRender, Component, effect, signal } from '@angular/core';
+import { afterNextRender, Component, effect, ElementRef, signal, viewChild } from '@angular/core';
 import { email, form, FormField, FormRoot, maxLength, required, requiredError, validate } from '@angular/forms/signals';
 import { IconComponent } from '../../shared/icon/icon.component';
 
@@ -35,6 +35,7 @@ export class ContactComponent {
   readonly draftStorageAvailable = signal(true);
   readonly submissionFeedback = signal<{ state: 'success' | 'error'; message: string } | null>(null);
   private readonly draftRestored = signal(false);
+  private readonly website = viewChild.required<ElementRef<HTMLInputElement>>('website');
 
   constructor() {
     afterNextRender(() => {
@@ -88,12 +89,20 @@ export class ContactComponent {
         body: JSON.stringify({
           name: model.name.trim(),
           email: model.email.trim(),
+          website: this.website().nativeElement.value,
+          // Older deployments require this field. The updated function sets its own subject.
           subject: 'Portfolio enquiry',
           message: model.message.trim()
         })
       });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.error ?? 'Your message could not be sent. Please try again or email me directly.');
+      if (response.status === 429) {
+        this.submissionFeedback.set({
+          state: 'error',
+          message: 'Too many messages. Your text is still here. Please try again later or email me directly.'
+        });
+        return;
+      }
+      if (!response.ok || (await response.json())?.ok !== true) throw new Error('Delivery failed.');
       this.contactForm().reset({ name: '', email: '', message: '' });
       try { sessionStorage.removeItem(draftKey); } catch { /* Delivery succeeded even if local storage is unavailable. */ }
       this.submissionFeedback.set({ state: 'success', message: 'Thanks — your message has been sent.' });

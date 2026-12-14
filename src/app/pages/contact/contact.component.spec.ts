@@ -86,7 +86,7 @@ describe('Contact enquiry', () => {
     await submission;
     await fixture.whenStable();
     const payload = JSON.parse(send.mock.calls.at(-1)?.[1]?.body as string);
-    expect(payload).toEqual({ name: 'Josh', email: 'josh@example.com', subject: 'Portfolio enquiry', message: 'A project to discuss.' });
+    expect(payload).toEqual({ name: 'Josh', email: 'josh@example.com', website: '', subject: 'Portfolio enquiry', message: 'A project to discuss.' });
     expect(fixture.componentInstance.submissionFeedback()?.state).toBe('success');
     expect(fixture.componentInstance.contactFormModel().message).toBe('');
     expect(sessionStorage.getItem(draftKey)).toBeNull();
@@ -95,6 +95,29 @@ describe('Contact enquiry', () => {
     expect(fixture.componentInstance.contactForm().touched()).toBe(false);
     expect(fixture.nativeElement.querySelectorAll('.field-error')).toHaveLength(0);
     expect(fixture.nativeElement.querySelector('.contact-form__feedback').textContent).toContain('your message has been sent');
+  });
+
+  it('retains the draft and offers direct email when throttled', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 429 }));
+    await fillForm();
+    await submit(fixture.componentInstance.contactForm);
+    await fixture.whenStable();
+    const feedback = fixture.nativeElement.querySelector('.contact-form__feedback');
+    expect(feedback.textContent).toContain('try again later');
+    expect(feedback.querySelector('a').href).toBe('mailto:jtell1997@gmail.com');
+    expect(sessionStorage.getItem(draftKey)).toContain('A project to discuss.');
+  });
+
+  it('keeps the bot field out of drafts and requires confirmation before clearing a draft', async () => {
+    const send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+    await fillForm();
+    fixture.nativeElement.querySelector('[name="website"]').value = 'autofilled';
+    await submit(fixture.componentInstance.contactForm);
+    await fixture.whenStable();
+    expect(JSON.parse(send.mock.calls[0][1]?.body as string).website).toBe('autofilled');
+    expect(sessionStorage.getItem(draftKey)).not.toContain('autofilled');
+    expect(fixture.componentInstance.contactFormModel().message).toContain('A project to discuss.');
+    expect(fixture.componentInstance.submissionFeedback()?.state).toBe('error');
   });
 
   it('shows validation after blur and clears it as the field is corrected', async () => {
