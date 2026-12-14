@@ -3,7 +3,7 @@ const { chromium } = require('@playwright/test');
 module.exports = {
   ci: {
     collect: {
-      chromePath: chromium.executablePath(),
+      chromePath: process.env.CHROME_PATH || chromium.executablePath(),
       startServerCommand: 'node scripts/serve-static.mjs',
       url: ['/', '/experience', '/projects', '/contact'].map(path => 'http://127.0.0.1:4173' + path),
       numberOfRuns: 3

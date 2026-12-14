@@ -25,7 +25,8 @@ jobs:
       - run: yarn test:e2e
       - name: Audit prerendered pages
         if: github.event_name == 'pull_request'
-        run: yarn test:lighthouse
+        # Ubuntu's AppArmor profile allows sandboxing for the system Chrome installation.
+        run: CHROME_PATH="$(command -v google-chrome)" yarn test:lighthouse
       - name: Save Lighthouse reports
         if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('.lighthouseci/*.html') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
