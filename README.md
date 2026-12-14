@@ -39,7 +39,9 @@ The `@angular/build` builders handle builds, development serving, and tests. Pro
 
 The frontend uses Yarn and `yarn.lock`. The separate `functions/` package has its own `package-lock.json`; install its dependencies with `npm ci --prefix functions`. Avoid generating an npm lockfile at the repository root.
 
-Run `yarn audit` and `npm audit --prefix functions` to check the two lockfiles. [Dependabot](.github/dependabot.yml) checks both directories and GitHub Actions weekly. The Functions package temporarily overrides `@firebase/database-types` under Firebase Admin to keep `@firebase/util` compatible with Node 22. Revisit the override on the next Firebase update using `npm ci --prefix functions --engine-strict`.
+Run `yarn audit` and `npm audit --prefix functions` to check the two lockfiles. [Dependabot](.github/dependabot.yml) checks both directories and GitHub Actions weekly. Angular, Vitest and Firebase each have a dedicated group. Dependabot batches other routine patches separately for the frontend, Functions and GitHub Actions. Upgrade `@types/node` manually when changing the Node major version in `.nvmrc`.
+
+The Functions package temporarily overrides `@firebase/database-types` under Firebase Admin to keep `@firebase/util` compatible with Node 22. Revisit the override on the next Firebase update using `npm ci --prefix functions --engine-strict`.
 
 ## Pages and content
 
@@ -205,7 +207,7 @@ yarn firebase deploy --only functions
 
 The [shared build](.github/workflows/firebase-hosting-build.yml) runs frontend and backend tests, builds the site and uploads only the static files. It receives no deployment secrets. Separate jobs deploy the artifact using pinned actions and the same Firebase CLI version as local deployment.
 
-- Pushes to `master` deploy live Hosting.
+- Keep pull requests up to date with `master` and wait for the required GitHub Actions check `build / verify` to pass before merging. Updates to `master` deploy live Hosting.
 - Pull requests run the build. Same-repository pull requests can deploy previews using the base commit's Hosting configuration and a dedicated preview credential. Forks and Dependabot skip preview deployment. Missing preview credentials also skip deployment.
 
 Configure these repository settings:
